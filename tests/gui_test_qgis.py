@@ -275,6 +275,28 @@ def run():
               not la.isEditable() and not lb.isEditable())
         check("b) edits saved", moved_near(la) and moved_near(lb), wkt(la) + wkt(lb))
 
+        # ---------------- stop editing only the selected layers
+        plugin.action.trigger()
+        if canvas.mapTool() is not plugin.tool:
+            plugin.action.trigger()
+        drag(2, 2, 45, 8)                           # three layers
+        use(plugin.act_start)
+        editable = [l.isEditable() for l in (la, lb, lc)]
+        check("three selected layers in edit mode", editable == [True, True, True], editable)
+        click(5, 5)                                 # keep only parcels selected
+        with mock.patch.object(session_mod.QMessageBox, "question",
+                               return_value=QMessageBox.StandardButton.Save):
+            use(plugin.act_stop)
+        editable = [l.isEditable() for l in (la, lb, lc)]
+        check("stop editing stops only the selected layer", editable == [False, True, True],
+              editable)
+        drag(12, 2, 45, 8)                          # landuse and other
+        with mock.patch.object(session_mod.QMessageBox, "question",
+                               return_value=QMessageBox.StandardButton.Save):
+            use(plugin.act_stop)
+        editable = [l.isEditable() for l in (la, lb, lc)]
+        check("stop editing the other two", editable == [False, False, False], editable)
+
         plugin.unload()
         check("plugin unloads", plugin.toolbar is None)
     except Exception:  # noqa

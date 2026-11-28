@@ -25,9 +25,10 @@ this one icon.
 - **Right click on the map** while the tool is on (or right click on the icon at
   any time) opens the menu:
   - **Start editing** – puts the layers with selected features into edit mode.
-  - **Stop editing** – takes them out of edit mode. If any of them has
-    changes, it asks **once** whether to save or discard them for all
-    (or cancel).
+  - **Stop editing** – takes the layers with selected features out of edit
+    mode, one or several; the other layers stay in edit mode. If any of them
+    has changes, it asks **once** whether to save or discard them for all of
+    them (or cancel).
   - **Undo** / **Redo** – the shared history (see below).
   - **Layer properties**, **Attribute table**, **Edit attributes**, **Zoom to
     feature**, **Zoom to layer** – for the layers with selected features (see
@@ -71,7 +72,10 @@ Layers that are hidden, or outside their scale range, are not selected.
    topological editing and snapping on. **The plugin never moves features or
    changes anything itself.**
 4. Right click > **Undo** / **Redo** as needed.
-5. Right click > **Stop editing**: save or discard for all of them at once.
+5. Select features in the layers you are done with and right click > **Stop
+   editing**: save or discard for all of them at once. Layers without selected
+   features stay in edit mode, so you can stop some layers and go on editing
+   the others.
 
 ## Shared Undo / Redo
 QGIS keeps a separate undo stack per layer. The plugin builds a shared
@@ -82,22 +86,33 @@ move that changes two layers) form **one step**. One **Undo** takes this step
 back in all of those layers, one **Redo** applies it again in all of them.
 A new edit after an Undo drops the steps that could be redone, as usual.
 
+When you **stop editing some of the layers**, the others keep their shared
+history, except for what can no longer be undone or redone in full: a step
+that also changed a stopped layer is never undone in only some of its layers
+(that would break shared boundaries). So Undo goes back as far as the last
+step that changed a stopped layer, and Redo goes forward until the first such
+step.
+
 The history must match the layers' own undo stacks. When it no longer does,
 it is **reset** and the message bar says why. Undo/Redo then start again
 from there; the edits themselves are kept. This happens when:
 - you use the layer-level Undo/Redo of QGIS (Ctrl+Z, Edit menu) on one of
   these layers,
 - you save one of these layers with the QGIS *Save Layer Edits* button (QGIS
-  clears its undo stack),
-- one of these layers leaves edit mode in another way, or is removed.
+  clears its undo stack).
+
+If one of these layers leaves edit mode in another way (e.g. the QGIS *Toggle
+Editing* button) or is removed, the steps that changed it are dropped as
+above, and the message bar says so.
 
 Layers that are in edit mode but were not started with the plugin are not
 part of the shared history.
 
 ## Notes
 - Works with QGIS 3.44 (Qt5) and QGIS 4.x (Qt6).
-- Stop editing only affects the layers the plugin put into edit mode. If
-  saving fails in a layer, it stays in edit mode and the error is shown.
+- Stop editing only affects layers with selected features. Without a
+  selection in a layer in edit mode it is disabled. If saving fails in a
+  layer, it stays in edit mode and the error is shown.
 - Layers in a transaction group (*automatic transaction mode*) are started and
   stopped together by QGIS anyway.
 

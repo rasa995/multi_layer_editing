@@ -386,6 +386,80 @@ class Integration(unittest.TestCase):
         asked.assert_not_called()                    # nothing changed: no question
         self.assertFalse(self.la.isEditable() or self.lb.isEditable())
 
+    def editable(self):
+        return [lyr.isEditable() for lyr in (self.la, self.lb, self.lc)]
+
+    def test_stop_editing_only_the_selected_layers(self):
+        self.drag(2, 2, 45, 8)                       # three layers
+        self.use(self.plugin.act_start)
+        self.assertEqual(self.editable(), [True, True, True])
+        self.click(5, 5)                             # keep only parcels selected
+        self.stop(QMessageBox.StandardButton.Save)
+        self.assertEqual(self.editable(), [False, True, True])
+        self.drag(12, 2, 45, 8)                      # landuse and other
+        self.stop(QMessageBox.StandardButton.Save)
+        self.assertEqual(self.editable(), [False, False, False])
+
+    def test_start_editing_only_the_selected_layers(self):
+        self.click(15, 5)                            # landuse
+        self.use(self.plugin.act_start)
+        self.assertEqual(self.editable(), [False, True, False])
+        self.click(45, 5, Qt.KeyboardModifier.ShiftModifier)   # add other
+        self.use(self.plugin.act_start)
+        self.assertEqual(self.editable(), [False, True, True])
+
+    def test_stop_without_selection_does_nothing(self):
+        self.select_both()
+        self.use(self.plugin.act_start)
+        self.click(30, 5)                            # clear the selection
+        self.plugin.menu.aboutToShow.emit()
+        self.assertFalse(self.plugin.act_stop.isEnabled())
+        self.plugin.session.stop_editing()
+        self.assertEqual(self.editable(), [True, True, False])
+        self.assertIn("Select features", self.messages()[-1])
+
+    def test_stop_asks_only_about_the_selected_layers(self):
+        self.select_both()
+        self.use(self.plugin.act_start)
+        self.move_shared_vertex((10, 10), (12, 12))  # both modified
+        self.click(5, 5)                             # stop parcels only
+        asked = self.stop(QMessageBox.StandardButton.Discard)
+        self.assertIn("parcels", asked.call_args[0][2])
+        self.assertNotIn("landuse", asked.call_args[0][2])
+        self.assertEqual(self.editable(), [False, True, False])
+        self.assertIn("12 12", wkt(self.lb)[0])      # landuse keeps its edit
+
+    def test_history_kept_for_the_layers_still_in_edit_mode(self):
+        self.select_both()
+        self.use(self.plugin.act_start)
+        self.move_shared_vertex((10, 10), (12, 12))  # step 1: both layers
+        self.move_shared_vertex((0, 10), (-1, 11))   # step 2: parcels only
+        self.click(15, 5)                            # stop landuse only
+        self.stop(QMessageBox.StandardButton.Save)
+        history = self.plugin.session.history
+        self.assertTrue(history.can_undo())          # step 2 is still there
+        self.use(self.plugin.act_undo)
+        self.assertNotIn("-1 11", wkt(self.la)[0])
+        self.assertIn("12 12", wkt(self.la)[0])      # step 1 is not half undone
+        self.assertFalse(history.can_undo())
+        self.assertTrue(history.can_redo())
+        self.assertFalse(any("Shared undo" in m for m in self.messages()))  # user's own stop
+
+    def test_redo_stops_before_a_step_of_a_stopped_layer(self):
+        self.click(5, 5, Qt.KeyboardModifier.ShiftModifier)
+        self.click(45, 5, Qt.KeyboardModifier.ShiftModifier)
+        self.use(self.plugin.act_start)              # parcels and other
+        self.move_shared_vertex((0, 10), (-1, 11))   # step 1: parcels
+        self.move_shared_vertex((40, 10), (39, 11))  # step 2: other
+        self.use(self.plugin.act_undo)
+        self.use(self.plugin.act_undo)
+        self.click(45, 5)                            # stop other
+        self.stop(QMessageBox.StandardButton.Discard)
+        history = self.plugin.session.history
+        self.use(self.plugin.act_redo)               # step 1 can still be redone
+        self.assertIn("-1 11", wkt(self.la)[0])
+        self.assertFalse(history.can_redo())         # step 2 is gone
+
     def test_start_without_selection_does_nothing(self):
         self.use(self.plugin.act_start)
         self.assertFalse(any(l.isEditable() for l in (self.la, self.lb, self.lc)))

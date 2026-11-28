@@ -39,6 +39,11 @@ class EditSession(QObject):
         """The layers of the group, in edit mode."""
         return [lyr for lyr, _slot in self._group.values() if lyr.isEditable()]
 
+    @staticmethod
+    def stoppable_layers():
+        """The layers Stop editing acts on: selected features, in edit mode."""
+        return [lyr for lyr in selected_layers() if lyr.isEditable()]
+
     # ------------------------------------------------------------ actions
     def start_editing(self):
         layers = selected_layers()
@@ -53,15 +58,16 @@ class EditSession(QObject):
                 failed.append(layer)
         if failed:
             self._message("Cannot edit {}.".format(_names(failed)), Qgis.MessageLevel.Warning)
-        editing = self.layers()
-        if editing:
-            self._message("Editing {} layer(s): {}.".format(len(editing), _names(editing)),
+        started = [lyr for lyr in layers if lyr not in failed]
+        if started:
+            self._message("Editing {} layer(s): {}.".format(len(started), _names(started)),
                           Qgis.MessageLevel.Info, 3)
 
     def stop_editing(self):
-        layers = self.layers()
+        """Stop editing the selected layers only; the others stay in edit mode."""
+        layers = self.stoppable_layers()
         if not layers:
-            self._message("No layers were put into edit mode with {}.".format(TITLE))
+            self._message("Select features in the layers you want to stop editing.")
             return
         modified = [lyr for lyr in layers if lyr.isModified()]
         save = True
@@ -76,10 +82,9 @@ class EditSession(QObject):
                 return
             save = answer == QMessageBox.StandardButton.Save
 
-        self.history.clear()
         failed = []
         for layer in layers:
-            self._remove(layer.id())
+            self._remove(layer.id())        # quietly: the user stops it
             if not (layer.commitChanges() if save else layer.rollBack()):
                 failed.append(layer)
                 self._add(layer)        # still in edit mode: keep it in the group
@@ -134,9 +139,8 @@ class EditSession(QObject):
                 self._remove(layer_id, "a layer of the group was removed")
 
     # ------------------------------------------------------------ messages
-    def _on_history_reset(self, reason):
-        self._message("Shared undo history was reset: {}. Undo/Redo start again from "
-                      "here.".format(reason), Qgis.MessageLevel.Warning, 8)
+    def _on_history_reset(self, text):
+        self._message(text, Qgis.MessageLevel.Warning, 8)
 
     def _message(self, text, level=Qgis.MessageLevel.Info, duration=4):
         self.iface.messageBar().pushMessage(TITLE, text, level, duration)

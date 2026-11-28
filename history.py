@@ -11,8 +11,13 @@ is dropped from the step. Undo and Redo then move all stacks of a step
 together.
 
 The history knows which undo index it expects in every layer. If a stack
-changes in any other way (layer undo, saving, leaving edit mode), the history
-no longer matches the layers: it is reset and `reset` is emitted."""
+changes in any other way (e.g. layer undo or a save), the history no longer
+matches the layers: it is reset and `reset` is emitted.
+
+When a layer leaves the group (e.g. its editing is stopped), only what can no
+longer be undone or redone in full is dropped: the steps up to the last one
+that changed the layer, and the redo steps from the first one that does. The
+other layers keep the rest of their shared history."""
 
 from functools import partial
 
@@ -22,7 +27,7 @@ from qgis.PyQt.QtCore import QObject, QTimer, pyqtSignal
 class SharedHistory(QObject):
 
     changed = pyqtSignal()   # can_undo() / can_redo() may have changed
-    reset = pyqtSignal(str)  # steps were dropped; the reason
+    reset = pyqtSignal(str)  # steps were dropped; a message for the user
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -47,8 +52,8 @@ class SharedHistory(QObject):
         self._expected[layer.id()] = layer.undoStack().index()
 
     def untrack(self, layer_id, reason=None):
-        """Stop watching a layer. Steps that involve it can no longer be
-        undone, so the history is reset (with `reason`, if given)."""
+        """Stop watching a layer and drop the steps that can no longer be
+        undone or redone in full without it (reported with `reason`)."""
         entry = self._layers.pop(layer_id, None)
         if entry is None:
             return
@@ -58,7 +63,23 @@ class SharedHistory(QObject):
         except (RuntimeError, TypeError):  # layer already deleted
             pass
         del self._expected[layer_id]
-        self._reset(reason)
+
+        self._close_step()
+        involved = [i for i, step in enumerate(self._steps) if layer_id in step]
+        redo = [i for i in involved if i >= self._pos]
+        done = [i for i in involved if i < self._pos]
+        dropped = 0
+        if redo:                            # redo stops before the first such step
+            dropped += len(self._steps) - redo[0]
+            del self._steps[redo[0]:]
+        if done:                            # undo stops after the last such step
+            dropped += done[-1] + 1
+            del self._steps[:done[-1] + 1]
+            self._pos -= done[-1] + 1
+        self.changed.emit()
+        if dropped and reason:
+            self.reset.emit("Shared undo history: {}, so the steps that changed it can no "
+                            "longer be undone or redone.".format(reason))
 
     def clear(self):
         """Stop watching all layers and forget all steps, without a message."""
@@ -177,4 +198,5 @@ class SharedHistory(QObject):
             self._expected[lid] = layer.undoStack().index()
         self.changed.emit()
         if had_steps and reason:
-            self.reset.emit(reason)
+            self.reset.emit("Shared undo history was reset: {}. Undo/Redo start again from "
+                            "here.".format(reason))

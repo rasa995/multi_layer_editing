@@ -74,7 +74,7 @@ class MultiLayerEditPlugin:
         return action
 
     def _update_menu(self):
-        self.act_stop.setEnabled(bool(self.session.layers()))
+        self.act_stop.setEnabled(bool(self.session.stoppable_layers()))
         self.act_undo.setEnabled(self.session.history.can_undo())
         self.act_redo.setEnabled(self.session.history.can_redo())
         for action in self._layer_actions:
