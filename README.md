@@ -29,6 +29,23 @@ this one icon.
     changes, it asks **once** whether to save or discard them for all
     (or cancel).
   - **Undo** / **Redo** – the shared history (see below).
+  - **Layer properties**, **Attribute table**, **Edit attributes**, **Zoom to
+    feature**, **Zoom to layer** – for the layers with selected features (see
+    below).
+
+### Layer actions
+They work on the **layers with selected features**, in layer panel order:
+
+| Action | One layer | Several layers |
+|---|---|---|
+| Layer properties | opens its properties | submenu: choose the layer |
+| Attribute table | opens its table, showing the selected features | submenu: choose the layer |
+| Edit attributes | opens the feature form of the selected feature (not modal, the map stays usable); with several selected features, a submenu lists them by their display name | submenu: choose the layer, then the feature if the layer has several |
+| Zoom to feature | zooms to the selected features | zooms to the selected features of all of them |
+| Zoom to layer | zooms to the layer | submenu: choose the layer |
+
+Edit attributes lists up to 25 features per layer; for more, use the attribute
+table. Without a selection these actions are disabled.
 
 ### Selecting
 The tool works on all **visible vector layers** at the same time:

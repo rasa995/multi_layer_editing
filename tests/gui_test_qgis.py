@@ -141,9 +141,70 @@ def run():
             send(QEvent.Type.MouseButtonPress, 30, 5, Qt.MouseButton.RightButton)
             send(QEvent.Type.MouseButtonRelease, 30, 5, Qt.MouseButton.RightButton)
         check("right click on map opens the menu", menu_exec.call_count == 1)
-        check("menu has exactly the 4 actions",
-              [a.text() for a in plugin.menu.actions() if not a.isSeparator()]
-              == ["Start editing", "Stop editing", "Undo", "Redo"])
+        plugin.menu.aboutToShow.emit()           # the menu builds its layer actions on opening
+        texts = [a.text() for a in plugin.menu.actions() if not a.isSeparator()]
+        check("menu actions", texts == [
+            "Start editing", "Stop editing", "Undo", "Redo", "Layer properties",
+            "Attribute table", "Edit attributes", "Zoom to feature", "Zoom to layer"], texts)
+
+        # ---------------- layer actions with the real iface (A and B selected)
+        def entry(*path):
+            menu = plugin.menu
+            menu.aboutToShow.emit()
+            for text in path:
+                action = next(a for a in menu.actions() if a.text() == text)
+                menu = action.menu()
+            return action
+
+        def dialogs():
+            return {w for w in QApplication.topLevelWidgets() if w.isVisible()}
+
+        listed = [a.text() for a in entry("Attribute table").menu().actions()]
+        check("layers listed under Attribute table", listed == ["landuse", "parcels"], listed)
+        before_dialogs = dialogs()
+        entry("Attribute table", "landuse").trigger()
+        wait(500)
+        new = dialogs() - before_dialogs
+        names = [w.windowTitle() for w in new]
+        check("attribute table of the chosen layer opens",
+              any("landuse" in t for t in names), names)
+        for w in new:
+            w.close()
+        before_dialogs = dialogs()
+        entry("Edit attributes", "parcels").trigger()
+        wait(500)
+        new = dialogs() - before_dialogs
+        check("feature form of the chosen layer opens (not modal)",
+              len(new) == 1 and "parcels" in next(iter(new)).windowTitle(),
+              [w.windowTitle() for w in new])
+        for w in new:
+            w.close()
+        closed = []
+
+        def close_modal():
+            w = QApplication.activeModalWidget()
+            if w is not None:
+                closed.append(w.windowTitle())
+                w.reject()
+        QTimer.singleShot(800, close_modal)
+        entry("Layer properties", "landuse").trigger()   # modal dialog, closed by the timer
+        check("layer properties of the chosen layer opens",
+              any("landuse" in t for t in closed), closed)
+        canvas.setExtent(QgsRectangle(100, 100, 200, 150))
+        entry("Zoom to feature").trigger()
+        wait(200)
+        ext = canvas.extent()
+        check("zoom to feature shows the selected features",
+              ext.contains(QgsRectangle(0, 0, 20, 10)) and ext.width() < 40, ext.toString())
+        entry("Zoom to layer", "parcels").trigger()
+        wait(200)
+        ext = canvas.extent()
+        center = ext.center()     # the window's aspect ratio widens the extent sideways
+        check("zoom to layer shows the chosen layer", ext.contains(QgsRectangle(0, 0, 10, 10))
+              and abs(center.x() - 5) < 0.01 and abs(center.y() - 5) < 0.01, ext.toString())
+        canvas.setExtent(QgsRectangle(-5, -5, 55, 15))
+        canvas.refresh()
+        wait(500)
 
         # ---------------- b) start editing
         use(plugin.act_start)

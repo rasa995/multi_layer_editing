@@ -1,7 +1,8 @@
 # -*- coding: utf-8 -*-
 """Plugin entry: one toolbar icon. Left click switches the multi-layer
 selection tool on and off; right click on the icon, or on the map while the
-tool is on, opens the menu: Start editing, Stop editing, Undo, Redo."""
+tool is on, opens the menu: Start editing, Stop editing, Undo, Redo, and the
+layer actions for the layers with selected features (see layer_menu)."""
 
 import os
 
@@ -15,8 +16,9 @@ try:  # Qt6
 except ImportError:  # Qt5
     from qgis.PyQt.QtWidgets import QAction
 
+from .layer_menu import add_layer_actions
 from .select_tool import MultiLayerSelectTool
-from .session import TITLE, EditSession
+from .session import TITLE, EditSession, selected_layers
 
 
 class MultiLayerEditPlugin:
@@ -41,6 +43,8 @@ class MultiLayerEditPlugin:
         self.menu.addSeparator()
         self.act_undo = self._menu_action("Undo", "mActionUndo.svg", self.session.undo)
         self.act_redo = self._menu_action("Redo", "mActionRedo.svg", self.session.redo)
+        self.menu.addSeparator()
+        self._layer_actions = []    # rebuilt each time the menu opens
         self.menu.aboutToShow.connect(self._update_menu)
 
         icon = QIcon(os.path.join(os.path.dirname(__file__), "icon.svg"))
@@ -48,7 +52,8 @@ class MultiLayerEditPlugin:
         self.action.setCheckable(True)
         self.action.setToolTip("{}: select features in several layers at once (Shift adds, "
                                "Ctrl removes). Right click: start/stop editing the layers with "
-                               "selected features, shared Undo/Redo.".format(TITLE))
+                               "selected features, shared Undo/Redo, layer actions."
+                               .format(TITLE))
         self.action.triggered.connect(self._toggle)
 
         self.toolbar = self.iface.addToolBar(TITLE)
@@ -72,6 +77,10 @@ class MultiLayerEditPlugin:
         self.act_stop.setEnabled(bool(self.session.layers()))
         self.act_undo.setEnabled(self.session.history.can_undo())
         self.act_redo.setEnabled(self.session.history.can_redo())
+        for action in self._layer_actions:
+            self.menu.removeAction(action)
+            (action.menu() or action).deleteLater()
+        self._layer_actions = add_layer_actions(self.menu, self.iface, selected_layers())
 
     def _toggle(self, checked):
         canvas = self.iface.mapCanvas()

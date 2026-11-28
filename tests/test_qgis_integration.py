@@ -49,6 +49,8 @@ A = "Polygon((0 0, 10 0, 10 10, 0 10, 0 0))"
 B = "Polygon((10 0, 20 0, 20 10, 10 10, 10 0))"
 FAR = "Polygon((40 0, 50 0, 50 10, 40 10, 40 0))"
 NO_MOD = None
+MENU = ["Start editing", "Stop editing", "Undo", "Redo", "Layer properties", "Attribute table",
+        "Edit attributes", "Zoom to feature", "Zoom to layer"]
 
 
 def plugin_package():
@@ -100,6 +102,7 @@ if HAVE_QGIS:
             self.canvas.setExtent(QgsRectangle(-5, -5, 55, 15))
             self.cad = QgsAdvancedDigitizingDockWidget(self.canvas, self.window)
             self.bar = MessageBar()
+            self.calls = []
 
         def mapCanvas(self):  # noqa: N802
             return self.canvas
@@ -112,6 +115,17 @@ if HAVE_QGIS:
 
         def addToolBar(self, name):  # noqa: N802
             return self.window.addToolBar(name)
+
+        # layer actions: recorded as (method, layer name, extra)
+        def showLayerProperties(self, layer, page=""):  # noqa: N802
+            self.calls.append(("properties", layer.name(), None))
+
+        def showAttributeTable(self, layer, filter_expression=""):  # noqa: N802
+            self.calls.append(("table", layer.name(), filter_expression))
+
+        def openFeatureForm(self, layer, feature, update_only=False, modal=True):  # noqa
+            self.calls.append(("form", layer.name(), (feature.id(), modal)))
+            return True
 
 
 @unittest.skipUnless(HAVE_QGIS, "QGIS is not available")
@@ -236,10 +250,23 @@ class Integration(unittest.TestCase):
         process_events()  # the user action ends: control returns to the event loop
 
     # ------------------------------------------------------------ UI
-    def test_one_icon_with_the_four_menu_actions(self):
+    def menu_texts(self, menu=None):
+        menu = menu or self.plugin.menu
+        menu.aboutToShow.emit()
+        return [a.text() for a in menu.actions() if not a.isSeparator()]
+
+    def entry(self, *path):
+        """The menu action at `path`, e.g. ('Attribute table', 'landuse')."""
+        menu = self.plugin.menu
+        menu.aboutToShow.emit()
+        for text in path:
+            action = next(a for a in menu.actions() if a.text() == text)
+            menu = action.menu()
+        return action
+
+    def test_one_icon_with_the_menu_actions(self):
         self.assertEqual(len(self.plugin.toolbar.actions()), 1)
-        texts = [a.text() for a in self.plugin.menu.actions() if not a.isSeparator()]
-        self.assertEqual(texts, ["Start editing", "Stop editing", "Undo", "Redo"])
+        self.assertEqual(self.menu_texts(), MENU)
         self.plugin.action.trigger()
         self.assertIs(self.canvas.mapTool(), self.plugin.tool)
         self.plugin.action.trigger()
@@ -253,6 +280,74 @@ class Integration(unittest.TestCase):
                        button=Qt.MouseButton.RightButton)
         exec_.assert_called_once()
         self.assertEqual(self.counts(), [0, 0, 0])   # right click does not select
+
+    # ------------------------------------------------------------ layer actions
+    def test_layer_actions_disabled_without_selection(self):
+        for text in MENU[4:]:
+            self.assertFalse(self.entry(text).isEnabled(), text)
+
+    def test_one_layer_plain_actions(self):
+        self.click(5, 5)                             # one feature in parcels
+        for text in MENU[4:]:
+            action = self.entry(text)
+            self.assertTrue(action.isEnabled(), text)
+            self.assertIsNone(action.menu(), text)
+        fid = next(self.la.getFeatures()).id()
+        self.entry("Layer properties").trigger()
+        self.entry("Attribute table").trigger()
+        self.entry("Edit attributes").trigger()
+        self.assertEqual(self.iface.calls, [
+            ("properties", "parcels", None),
+            ("table", "parcels", "$id IN ({})".format(fid)),
+            ("form", "parcels", (fid, False))])  # not modal: the map stays usable
+
+    def test_several_layers_are_listed_to_choose_from(self):
+        self.select_both()
+        for text in ("Layer properties", "Attribute table", "Edit attributes", "Zoom to layer"):
+            sub = self.entry(text).menu()
+            self.assertIsNotNone(sub, text)
+            self.assertEqual([a.text() for a in sub.actions()], ["landuse", "parcels"], text)  # panel order
+        self.assertIsNone(self.entry("Zoom to feature").menu())   # all selected features
+        self.entry("Attribute table", "landuse").trigger()
+        self.entry("Edit attributes", "parcels").trigger()
+        self.entry("Layer properties", "landuse").trigger()
+        self.assertEqual([c[:2] for c in self.iface.calls],
+                         [("table", "landuse"), ("form", "parcels"), ("properties", "landuse")])
+
+    def test_edit_attributes_lists_the_features_of_a_layer(self):
+        extra = QgsFeature(self.lb.fields())
+        extra.setGeometry(QgsGeometry.fromWkt("Polygon((20 0, 30 0, 30 10, 20 10, 20 0))"))
+        self.lb.dataProvider().addFeatures([extra])
+        self.lb.setDisplayExpression("'part ' || to_string($id)")
+        self.drag(2, 2, 28, 8)                       # 1 in parcels, 2 in landuse
+        self.assertEqual(self.counts(), [1, 2, 0])
+        sub = self.entry("Edit attributes", "landuse").menu()
+        self.assertIsNotNone(sub)
+        ids = sorted(self.lb.selectedFeatureIds())
+        self.assertEqual([a.text() for a in sub.actions()], ["part {}".format(i) for i in ids])
+        sub.actions()[1].trigger()
+        self.assertEqual(self.iface.calls, [("form", "landuse", (ids[1], False))])
+
+    def test_zoom_to_feature_and_layer(self):
+        self.select_both()
+        self.canvas.setExtent(QgsRectangle(100, 100, 200, 150))
+        self.entry("Zoom to feature").trigger()
+        self.assertTrue(self.canvas.extent().contains(QgsRectangle(0, 0, 20, 10)))
+        self.assertLess(self.canvas.extent().width(), 40)
+        self.canvas.setExtent(QgsRectangle(100, 100, 200, 150))
+        self.entry("Zoom to layer", "landuse").trigger()
+        extent = self.canvas.extent()
+        self.assertTrue(extent.contains(QgsRectangle(10, 0, 20, 10)))
+        self.assertFalse(extent.contains(QgsRectangle(-5, 0, 0, 10)), extent.toString())
+
+    def test_layer_actions_follow_the_selection(self):
+        self.select_both()
+        self.assertEqual(len(self.entry("Attribute table").menu().actions()), 2)
+        self.click(15, 5)                            # now only landuse
+        action = self.entry("Attribute table")
+        self.assertIsNone(action.menu())
+        action.trigger()
+        self.assertEqual(self.iface.calls[-1][:2], ("table", "landuse"))
 
     # ------------------------------------------------------------ a) selection
     def test_click_selects_in_every_layer_under_the_cursor(self):
