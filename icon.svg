@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+  <!-- polygon of the first layer, selected -->
+  <path d="M3 5 H15 L17 15 L14 27 H3 Z" fill="#fff2a8" stroke="#3d8a2c" stroke-width="1.6"
+        stroke-linejoin="round"/>
+  <!-- polygon of the second layer, sharing the middle boundary, selected -->
+  <path d="M15 5 H28 V27 H14 L17 15 Z" fill="#fff2a8" stroke="#2c6fb3" stroke-width="1.6"
+        stroke-linejoin="round"/>
+  <!-- the shared boundary -->
+  <path d="M15 5 L17 15 L14 27" fill="none" stroke="#e0a800" stroke-width="2"
+        stroke-linejoin="round"/>
+  <!-- selection cursor -->
+  <path d="M19 13 V27 L22.3 23.7 L24.7 29 L27 28 L24.6 22.8 H29 Z" fill="#ffffff"
+        stroke="#333333" stroke-width="1.2" stroke-linejoin="round"/>
+</svg>

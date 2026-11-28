@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plugins>
+  <pyqgis_plugin name="Multi Layer Edit" version="0.1.0">
+    <description>Select features in several layers at once, put those layers into edit mode together and undo/redo edits that changed several layers in one step.</description>
+    <about>One toolbar icon. Left click on it switches on a selection tool that selects features in all visible vector layers at the same time: one click selects the feature under the cursor in every layer (e.g. two polygons of two layers that share a boundary), a drag rectangle selects everything it touches; Shift adds to the selection, Ctrl removes from it. Right click on the map (or on the icon) opens the menu: Start editing puts the layers with selected features into edit mode together, Stop editing takes them out of it and asks once whether to save or discard the edits of all of them. Undo and Redo work on a shared history: when one action changed several of these layers (e.g. a topological vertex move with the Vertex Tool), one Undo takes it back in all of them and one Redo applies it again. QGIS keeps a separate undo stack per layer; the plugin groups the commands of the same user action into one step. If the history no longer matches the layers (e.g. after a layer-level undo or a save), it is reset and the message bar says so. The plugin never edits features itself: edit with the QGIS tools or your own plugins. Uses only QGIS core functionality.</about>
+    <version>0.1.0</version>
+    <qgis_minimum_version>3.44</qgis_minimum_version>
+    <qgis_maximum_version>4.99</qgis_maximum_version>
+    <homepage>https://github.com/rasa995/multi_layer_editing</homepage>
+    <file_name>multi_layer_editing.0.1.0.zip</file_name>
+    <icon>https://raw.githubusercontent.com/rasa995/multi_layer_editing/main/icon.svg</icon>
+    <author_name>Rasa.H</author_name>
+    <download_url>https://github.com/rasa995/multi_layer_editing/releases/download/v0.1.0/multi_layer_editing.0.1.0.zip</download_url>
+    <uploaded_by>rasa995</uploaded_by>
+    <create_date>2026-11-28</create_date>
+    <update_date>2026-11-28</update_date>
+    <experimental>False</experimental>
+    <deprecated>False</deprecated>
+    <tracker>https://github.com/rasa995/multi_layer_editing/issues</tracker>
+    <repository>https://github.com/rasa995/multi_layer_editing</repository>
+    <tags>editing,selection,multi-layer,topology,undo,redo,edit mode</tags>
+    <changelog>0.1.0: first version: multi-layer selection tool (click, rectangle, Shift adds, Ctrl removes), Start/Stop editing for the layers with selected features (one save/discard question for all), shared Undo/Redo across these layers, history reset with a message when it no longer matches the layers.</changelog>
+  </pyqgis_plugin>
+</plugins>

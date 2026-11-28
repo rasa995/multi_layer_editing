@@ -1,0 +1,19 @@
+[general]
+name=Multi Layer Edit
+qgisMinimumVersion=3.44
+qgisMaximumVersion=4.99
+supportsQt6=True
+description=Select features in several layers at once, put those layers into edit mode together and undo/redo edits that changed several layers in one step.
+about=One toolbar icon. Left click on it switches on a selection tool that selects features in all visible vector layers at the same time: one click selects the feature under the cursor in every layer (e.g. two polygons of two layers that share a boundary), a drag rectangle selects everything it touches; Shift adds to the selection, Ctrl removes from it. Right click on the map (or on the icon) opens the menu: Start editing puts the layers with selected features into edit mode together, Stop editing takes them out of it and asks once whether to save or discard the edits of all of them. Undo and Redo work on a shared history: when one action changed several of these layers (e.g. a topological vertex move with the Vertex Tool), one Undo takes it back in all of them and one Redo applies it again. QGIS keeps a separate undo stack per layer; the plugin groups the commands of the same user action into one step. If the history no longer matches the layers (e.g. after a layer-level undo or a save), it is reset and the message bar says so. The plugin never edits features itself: edit with the QGIS tools or your own plugins. Uses only QGIS core functionality.
+version=0.1.0
+author=Rasa.H
+email=hafizullahrasa170@gmail.com
+repository=https://github.com/rasa995/multi_layer_editing
+tracker=https://github.com/rasa995/multi_layer_editing/issues
+homepage=https://github.com/rasa995/multi_layer_editing
+experimental=False
+deprecated=False
+category=Vector
+icon=icon.svg
+tags=editing,selection,multi-layer,topology,undo,redo,edit mode
+changelog=0.1.0: first version: multi-layer selection tool (click, rectangle, Shift adds, Ctrl removes), Start/Stop editing for the layers with selected features (one save/discard question for all), shared Undo/Redo across these layers, history reset with a message when it no longer matches the layers.
